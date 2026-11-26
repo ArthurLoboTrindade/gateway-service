@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: gateway-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/scmaf}
+    username: ${SPRING_DATASOURCE_USERNAME:scmaf_gateway}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: scmaf_gateway
+  flyway:
+    schemas: scmaf_gateway
+    default-schema: scmaf_gateway
+
+server:
+  port: ${SERVER_PORT:8082}
+  forward-headers-strategy: framework
+
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:true}
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+scmaf:
+  monolito:
+    url: ${MONOLITO_URL:http://localhost:8080}
+  cookie-token: SCMAF_TOKEN
