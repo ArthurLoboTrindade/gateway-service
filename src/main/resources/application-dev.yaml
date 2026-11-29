@@ -30,5 +30,5 @@ management:
 
 scmaf:
   monolito:
-    url: ${MONOLITO_URL:http://localhost:8080}
+    url: ${MONOLITO_URL:http://localhost:9}
   cookie-token: SCMAF_TOKEN
