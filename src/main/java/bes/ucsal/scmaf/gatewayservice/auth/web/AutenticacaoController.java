@@ -4,6 +4,7 @@ import bes.ucsal.scmaf.gatewayservice.auth.dto.UsuarioLogadoResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,7 +22,8 @@ public class AutenticacaoController {
     }
 
     @GetMapping("/me")
-    public UsuarioLogadoResponse me(@AuthenticationPrincipal Jwt jwt) {
+    public UsuarioLogadoResponse me(JwtAuthenticationToken autenticacao) {
+        Jwt jwt = autenticacao.getToken();
         List<String> perfis = jwt.getClaimAsStringList("perfis");
         return new UsuarioLogadoResponse(
                 Long.valueOf(jwt.getSubject()),
