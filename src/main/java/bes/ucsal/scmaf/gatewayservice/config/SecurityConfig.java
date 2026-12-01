@@ -9,8 +9,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 @Configuration
@@ -26,7 +28,6 @@ public class SecurityConfig {
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
                 .oauth2ResourceServer(o -> o
-                        .bearerTokenResolver(new CookieTokenResolver(cookieToken))
                         .jwt(Customizer.withDefaults())
                         .authenticationEntryPoint((req, res, e) -> {
                             if (resolver.resolveException(req, res, null, e) == null) res.sendError(401);
@@ -34,6 +35,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/actuator/health").permitAll()
+                        .requestMatchers("/internal/**",
+                                "/api/fiscais/por-usuario/**", "/api/fiscais/existe",
+                                "/api/unidades-conservacao/existe",
+                                "/api/pontos/existe", "/api/areas-manejo/existe").denyAll()
                         .requestMatchers("/api/auth/**").authenticated()
                         .requestMatchers("/api/orgaos-gestores/**", "/api/unidades-conservacao/**",
                                 "/api/areas-manejo/**", "/api/tipos-manejo/**", "/api/fiscais/**",
@@ -51,6 +56,8 @@ public class SecurityConfig {
                 .formLogin(f -> f.disable())
                 .httpBasic(b -> b.disable())
                 .logout(l -> l.disable());
+        http.addFilterAfter(new TokenDoCookieFilter(cookieToken), CsrfFilter.class);
+        http.addFilterAfter(new IdentidadeFilter(), BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 }
