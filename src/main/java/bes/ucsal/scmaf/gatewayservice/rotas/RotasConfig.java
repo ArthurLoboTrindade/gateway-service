@@ -20,7 +20,7 @@ public class RotasConfig {
     @Order(Ordered.LOWEST_PRECEDENCE)
     RouterFunction<ServerResponse> rotaMonolito(@Value("${scmaf.monolito.url}") String url) {
         return route("monolito")
-                .route(path("/api/**"), http())
+                .route(path("/api/**").and(path("/api/auth/**").negate()), http())
                 .before(uri(url))
                 .build();
     }

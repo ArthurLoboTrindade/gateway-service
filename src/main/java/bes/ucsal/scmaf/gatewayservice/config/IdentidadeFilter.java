@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -24,7 +25,8 @@ public class IdentidadeFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         Map<String, String> identidade = new LinkedHashMap<>();
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getPrincipal() instanceof Jwt jwt) {
+        if (auth instanceof JwtAuthenticationToken token) {
+            Jwt jwt = token.getToken();
             identidade.put("X-Usuario-Id", jwt.getSubject());
             identidade.put("X-Usuario-Login", jwt.getClaimAsString("login"));
             List<String> perfis = jwt.getClaimAsStringList("perfis");
