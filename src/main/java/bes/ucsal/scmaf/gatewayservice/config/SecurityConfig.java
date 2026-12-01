@@ -1,18 +1,63 @@
 package bes.ucsal.scmaf.gatewayservice.config;
 
+import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 @Configuration
 public class SecurityConfig {
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        http.csrf(csrf -> csrf.disable())
-                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+    SecurityFilterChain filterChain(HttpSecurity http,
+                                    @Value("${scmaf.cookie-token}") String cookieToken,
+                                    @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver)
+            throws Exception {
+        http
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+                .oauth2ResourceServer(o -> o
+                        .jwt(Customizer.withDefaults())
+                        .authenticationEntryPoint((req, res, e) -> {
+                            if (resolver.resolveException(req, res, null, e) == null) res.sendError(401);
+                        }))
+                .authorizeHttpRequests(auth -> auth.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/actuator/health").permitAll()
+                        .requestMatchers("/internal/**",
+                                "/api/fiscais/por-usuario/**", "/api/fiscais/existe",
+                                "/api/unidades-conservacao/existe",
+                                "/api/pontos/existe", "/api/areas-manejo/existe").denyAll()
+                        .requestMatchers("/api/auth/**").authenticated()
+                        .requestMatchers("/api/orgaos-gestores/**", "/api/unidades-conservacao/**",
+                                "/api/areas-manejo/**", "/api/tipos-manejo/**", "/api/fiscais/**",
+                                "/api/usuarios/**", "/api/auditoria/**", "/api/relatorios/administrador/**")
+                        .hasRole("ADMINISTRADOR")
+                        .requestMatchers(HttpMethod.GET, "/api/pontos/**").hasAnyRole("COLABORADOR", "USUARIO")
+                        .requestMatchers("/api/pontos/**", "/api/relatorios/colaborador/**").hasRole("COLABORADOR")
+                        .requestMatchers("/api/solicitacoes-uso/**", "/api/solicitacoes-instalacao/**")
+                        .hasAnyRole("COLABORADOR", "USUARIO")
+                        .requestMatchers("/api/relatorios/usuario/**").hasRole("USUARIO")
+                        .anyRequest().denyAll())
+                .exceptionHandling(ex -> ex.accessDeniedHandler((req, res, e) -> {
+                    if (resolver.resolveException(req, res, null, e) == null) res.sendError(403);
+                }))
                 .formLogin(f -> f.disable())
-                .httpBasic(b -> b.disable());
+                .httpBasic(b -> b.disable())
+                .logout(l -> l.disable());
+        http.addFilterAfter(new TokenDoCookieFilter(cookieToken), CsrfFilter.class);
+        http.addFilterAfter(new IdentidadeFilter(), BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 }
