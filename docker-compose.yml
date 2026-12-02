@@ -81,8 +81,8 @@ services:
     container_name: scmaf-discovery
     expose: ["8761"]
     # Para mostrar o painel na apresentacao, descomente (e acrescente a rede publica):
-    # ports: ["8761:8761"]
-    networks: [interna]
+    ports: ["8761:8761"]
+    networks: [publica, interna]
     environment:
       TZ: America/Bahia
     restart: unless-stopped
