@@ -1,0 +1,240 @@
+# Sobe o SCMAF inteiro. Os repositorios ficam lado a lado numa mesma pasta,
+# com o nome de cada pasta igual ao do repositorio (documento, "Execucao conjunta"):
+#
+#   scmaf/
+#   ├── gateway-service/   <- este arquivo
+#   ├── discovery-service/
+#   ├── auth-service/
+#   ├── auditoria-service/
+#   ├── usuario-service/
+#   ├── fiscal-service/
+#   ├── unidade-conservacao-service/
+#   ├── TEDUND1BESNOTT1GR6_BACK/    (monolito, enquanto houver rota nele)
+#   └── TEDUND1BESNOTT1GR6_FRONT/
+#
+#   cp .env.example .env   # e preencha as senhas
+#   docker compose up -d --build
+
+name: scmaf
+
+x-eureka: &eureka
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-service:8761/eureka
+  EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+  TZ: America/Bahia
+
+services:
+
+  front:
+    build:
+      context: ../../scmaf/TEDUND1BESNOTT1GR6_FRONT
+    container_name: scmaf-front
+    ports:
+      - "${FRONT_PORT:-80}:80"
+    networks: [publica, interna]
+    depends_on: [gateway-service]
+    restart: unless-stopped
+
+  gateway-service:
+    build:
+      context: .
+    container_name: scmaf-gateway
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"   # unica porta publicada alem do front
+    networks:
+      publica: {}
+      interna:
+        # O nginx do front encaminha /api para "back:8080". Com este apelido,
+        # ele passa a falar com a Gateway sem mudar nada no front.
+        aliases: [back]
+      dados: {}
+    environment:
+      <<: *eureka
+      EUREKA_INSTANCE_HOSTNAME: gateway-service
+      SERVER_PORT: 8080
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER_GATEWAY}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS_GATEWAY}
+      MONOLITO_URL: http://monolito:8080
+      ROTA_USUARIO: ${ROTA_USUARIO:-false}
+      ROTA_FISCAL: ${ROTA_FISCAL:-false}
+      ROTA_UC: ${ROTA_UC:-false}
+      ROTA_AUDITORIA: ${ROTA_AUDITORIA:-false}
+      ROTA_ORGAO_GESTOR: ${ROTA_ORGAO_GESTOR:-false}
+      ROTA_MANEJO: ${ROTA_MANEJO:-false}
+      ROTA_PONTO: ${ROTA_PONTO:-false}
+      ROTA_SOLICITACAO: ${ROTA_SOLICITACAO:-false}
+      AUDITORIA_HABILITADA: ${AUDITORIA_HABILITADA:-false}
+      AUDITORIA_CAMINHO: ${AUDITORIA_CAMINHO:-/internal/auditoria}
+      VINCULO_PONTO: ${VINCULO_PONTO:-true}
+      VINCULO_MANEJO: ${VINCULO_MANEJO:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+      discovery-service:
+        condition: service_started
+    restart: unless-stopped
+
+  discovery-service:
+    build:
+      context: ../discovery-service
+    container_name: scmaf-discovery
+    expose: ["8761"]
+    # Para mostrar o painel na apresentacao, descomente (e acrescente a rede publica):
+    # ports: ["8761:8761"]
+    networks: [interna]
+    environment:
+      TZ: America/Bahia
+    restart: unless-stopped
+
+  auth-service:
+    build:
+      context: ../auth-service
+    container_name: scmaf-auth
+    expose: ["8081"]
+    networks: [interna]
+    environment:
+      <<: *eureka
+      EUREKA_INSTANCE_HOSTNAME: auth-service
+      EUREKA_ENABLED: "true"
+      # Chaves fixas: sem elas, todo login cai quando o auth-service reinicia (README do auth-service)
+      # SCMAF_JWT_CHAVEPRIVADA: file:/chaves/jwt-privada.pem
+      # SCMAF_JWT_CHAVEPUBLICA: file:/chaves/jwt-publica.pem
+    depends_on: [discovery-service]
+    restart: unless-stopped
+
+  auditoria-service:
+    build:
+      context: ../auditoria-service
+    container_name: scmaf-auditoria
+    expose: ["8082"]
+    networks: [interna, dados]
+    environment:
+      <<: *eureka
+      EUREKA_INSTANCE_HOSTNAME: auditoria-service
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER_AUDITORIA}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS_AUDITORIA}
+    depends_on:
+      db: { condition: service_healthy }
+      discovery-service: { condition: service_started }
+    restart: unless-stopped
+
+  usuario-service:
+    build:
+      context: ../usuario-service
+    container_name: scmaf-usuario
+    expose: ["8083"]
+    networks: [interna, dados]
+    environment:
+      <<: *eureka
+      EUREKA_INSTANCE_HOSTNAME: usuario-service
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER_USUARIO}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS_USUARIO}
+    depends_on:
+      db: { condition: service_healthy }
+      discovery-service: { condition: service_started }
+    restart: unless-stopped
+
+  fiscal-service:
+    build:
+      context: ../fiscal-service
+    container_name: scmaf-fiscal
+    expose: ["8084"]
+    networks: [interna, dados]
+    environment:
+      <<: *eureka
+      EUREKA_INSTANCE_HOSTNAME: fiscal-service
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER_FISCAL}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS_FISCAL}
+    depends_on:
+      db: { condition: service_healthy }
+      discovery-service: { condition: service_started }
+    restart: unless-stopped
+
+  unidade-conservacao-service:
+    build:
+      context: ../unidade-conservacao-service
+    container_name: scmaf-uc
+    expose: ["8085"]
+    networks: [interna, dados]
+    environment:
+      <<: *eureka
+      EUREKA_INSTANCE_HOSTNAME: unidade-conservacao-service
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER_UC}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS_UC}
+    depends_on:
+      db: { condition: service_healthy }
+      discovery-service: { condition: service_started }
+    restart: unless-stopped
+
+  # orgao-gestor-service (8086), manejo-service (8087), ponto-service (8088) e
+  # solicitacao-service (8089): copie o bloco do fiscal-service quando existirem,
+  # crie o usuario/schema no docker/postgres/01-schemas.sh e ligue a ROTA_* no .env.
+
+  # Monolito: atende o que ainda nao foi extraido. Remova quando todas as ROTA_* forem true.
+  monolito:
+    build:
+      context: ../../scmaf/TEDUND1BESNOTT1GR6_BACK
+    container_name: scmaf-monolito
+    expose: ["8080"]
+    networks: [interna, dados]
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER_MONOLITO}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS_MONOLITO}
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      TZ: America/Bahia
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    container_name: scmaf-db
+    expose: ["5432"]
+    networks: [dados]
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASS}
+      DB_USER_GATEWAY: ${DB_USER_GATEWAY}
+      DB_PASS_GATEWAY: ${DB_PASS_GATEWAY}
+      DB_USER_AUDITORIA: ${DB_USER_AUDITORIA}
+      DB_PASS_AUDITORIA: ${DB_PASS_AUDITORIA}
+      DB_USER_USUARIO: ${DB_USER_USUARIO}
+      DB_PASS_USUARIO: ${DB_PASS_USUARIO}
+      DB_USER_FISCAL: ${DB_USER_FISCAL}
+      DB_PASS_FISCAL: ${DB_PASS_FISCAL}
+      DB_USER_UC: ${DB_USER_UC}
+      DB_PASS_UC: ${DB_PASS_UC}
+      DB_USER_MONOLITO: ${DB_USER_MONOLITO}
+      DB_PASS_MONOLITO: ${DB_PASS_MONOLITO}
+      TZ: America/Bahia
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_ADMIN_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+networks:
+  publica:
+    name: scmaf_publica
+  interna:
+    name: scmaf_interna
+    internal: true
+  dados:
+    name: scmaf_dados
+    internal: true
+
+volumes:
+  pgdata:
+    name: scmaf_pgdata
