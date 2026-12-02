@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -15,6 +16,8 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -269,6 +272,32 @@ public class ApiExceptionHandler {
     }
 
     // ------------------------------------------------------------ 500
+
+    @ExceptionHandler(RestClientResponseException.class)
+    public ResponseEntity<String> repassarErroDoServico(RestClientResponseException ex,
+                                                        HttpServletRequest requisicao) {
+        log.warn("Servico respondeu {} em {} {}", ex.getStatusCode().value(),
+                requisicao.getMethod(), requisicao.getRequestURI());
+        return ResponseEntity
+                .status(ex.getStatusCode())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(ex.getResponseBodyAsString());
+    }
+
+    /** O servico esta fora do ar ou nao respondeu. */
+    @ExceptionHandler(ResourceAccessException.class)
+    public ResponseEntity<ErroResponse> tratarServicoIndisponivel(ResourceAccessException ex,
+                                                                  HttpServletRequest requisicao) {
+        log.error("Servico indisponivel em {} {}: {}", requisicao.getMethod(),
+                requisicao.getRequestURI(), ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ErroResponse.de(
+                        HttpStatus.SERVICE_UNAVAILABLE.value(),
+                        "Servico indisponivel",
+                        "Um servico necessario esta indisponivel. Tente novamente em instantes.",
+                        requisicao.getRequestURI()));
+    }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErroResponse> tratarNaoPrevisto(Exception ex,

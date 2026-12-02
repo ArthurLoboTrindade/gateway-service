@@ -1,6 +1,8 @@
 spring:
   application:
     name: gateway-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/scmaf}
     username: ${SPRING_DATASOURCE_USERNAME:scmaf_gateway}
@@ -17,7 +19,7 @@ spring:
     default-schema: scmaf_gateway
 
 server:
-  port: ${SERVER_PORT:8082}
+  port: ${SERVER_PORT:8080}
   forward-headers-strategy: framework
 
 eureka:
@@ -36,3 +38,29 @@ scmaf:
   monolito:
     url: ${MONOLITO_URL:http://localhost:8080}
   cookie-token: SCMAF_TOKEN
+  cookie-seguro: ${COOKIE_SEGURO:false}
+  servicos:
+    auth: auth-service
+    usuario: usuario-service
+    fiscal: fiscal-service
+    unidade-conservacao: unidade-conservacao-service
+    orgao-gestor: orgao-gestor-service
+    manejo: manejo-service
+    ponto: ponto-service
+    solicitacao: solicitacao-service
+    auditoria: auditoria-service
+  rotas:
+    usuario: ${ROTA_USUARIO:false}
+    fiscal: ${ROTA_FISCAL:false}
+    unidade-conservacao: ${ROTA_UC:false}
+    auditoria: ${ROTA_AUDITORIA:false}
+    orgao-gestor: ${ROTA_ORGAO_GESTOR:false}
+    manejo: ${ROTA_MANEJO:false}
+    ponto: ${ROTA_PONTO:false}
+    solicitacao: ${ROTA_SOLICITACAO:false}
+  auditoria:
+    habilitada: ${AUDITORIA_HABILITADA:false}
+    caminho: ${AUDITORIA_CAMINHO:/internal/auditoria}
+  vinculos:
+    verificar-ponto: ${VINCULO_PONTO:true}
+    verificar-manejo: ${VINCULO_MANEJO:true}
