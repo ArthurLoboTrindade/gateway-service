@@ -14,29 +14,21 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.*;
 
+import static bes.ucsal.scmaf.gatewayservice.config.IdentidadeUsuario.CABECALHOS;
+
 /** Apaga a identidade enviada pelo cliente e põe a do JWT validado. */
 public class IdentidadeFilter extends OncePerRequestFilter {
-
-    static final List<String> CABECALHOS =
-            List.of("X-Usuario-Id", "X-Usuario-Login", "X-Usuario-Perfis", "X-UC-Id");
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        Map<String, String> identidade = new LinkedHashMap<>();
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth instanceof JwtAuthenticationToken token) {
-            Jwt jwt = token.getToken();
-            identidade.put("X-Usuario-Id", jwt.getSubject());
-            identidade.put("X-Usuario-Login", jwt.getClaimAsString("login"));
-            List<String> perfis = jwt.getClaimAsStringList("perfis");
-            if (perfis != null) identidade.put("X-Usuario-Perfis", String.join(",", perfis));
-            Object ucId = jwt.getClaim("ucId");
-            if (ucId != null) identidade.put("X-UC-Id", ucId.toString());
-        }
+        Map<String, String> identidade = IdentidadeUsuario.cabecalhos();
         chain.doFilter(new HttpServletRequestWrapper(req) {
             private boolean nosso(String nome) {
                 return CABECALHOS.stream().anyMatch(c -> c.equalsIgnoreCase(nome));
+            }
+            private String chave(String nome) {
+                return CABECALHOS.stream().filter(c -> c.equalsIgnoreCase(nome)).findFirst().orElse(nome);
             }
             @Override public String getHeader(String nome) {
                 return nosso(nome) ? identidade.get(chave(nome)) : super.getHeader(nome);
@@ -51,9 +43,6 @@ public class IdentidadeFilter extends OncePerRequestFilter {
                 for (String n : Collections.list(super.getHeaderNames())) if (!nosso(n)) nomes.add(n);
                 nomes.addAll(identidade.keySet());
                 return Collections.enumeration(nomes);
-            }
-            private String chave(String nome) {
-                return CABECALHOS.stream().filter(c -> c.equalsIgnoreCase(nome)).findFirst().orElse(nome);
             }
         }, res);
     }

@@ -15,9 +15,10 @@ public class ClientesHttpConfig {
 
     @Bean
     @LoadBalanced
-    RestClient.Builder servicosrestClientBuilder() { return RestClient.builder(); }
+    RestClient.Builder servicosrestClientBuilder() { return RestClient.builder().requestInterceptor(new RepasseIdentidadeInterceptor()); }
 
     /** Só para o JwtDecoder buscar o JWKS pelo nome auth-service. */
-    @Bean @LoadBalanced
+    @Bean
+    @LoadBalanced
     RestTemplate restTemplateJwks() { return new RestTemplate(); }
 }
