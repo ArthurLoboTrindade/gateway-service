@@ -7,7 +7,7 @@
 #   (opcional) LOGIN_FISCAL=fiscal@scmaf.br SENHA_FISCAL=... para conferir o ucId no token
 
 GATEWAY="${GATEWAY:-http://localhost:8080}"
-: "${LOGIN:admin@scmaf.local}"; : "${SENHA:Scmaf@2026}"
+: "${LOGIN:?defina LOGIN}"; : "${SENHA:?defina SENHA}"
 
 ok=0; falhas=0
 JAR=$(mktemp); trap 'rm -f "$JAR"' EXIT

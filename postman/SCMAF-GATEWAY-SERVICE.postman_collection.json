@@ -1,0 +1,689 @@
+{
+  "info": {
+    "name": "SCMAF - gateway-service",
+    "description": "Login, seguranca, rotas e fluxos orquestrados, sempre pela Gateway, como o front faz.\n\nRode pelo Runner, pasta por pasta e na ordem: a pasta 01 deixa o administrador logado para as seguintes.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 Health",
+      "description": "Gateway no ar.",
+      "item": [
+        {
+          "name": "Gateway - health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/actuator/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 Autenticacao",
+      "description": "Fluxo do front: csrf, login (cookie SCMAF_TOKEN), me e logout. Precisa do usuario-service, do fiscal-service e do auth-service registrados no Eureka.",
+      "item": [
+        {
+          "name": "CSRF",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/auth/csrf"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.set(\"xsrf\", pm.cookies.get(\"XSRF-TOKEN\"));",
+                  "console.log(\"XSRF-TOKEN:\", pm.collectionVariables.get(\"xsrf\"));",
+                  "pm.test(\"cookie XSRF-TOKEN\", () => pm.expect(pm.cookies.has(\"XSRF-TOKEN\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login sem CSRF (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{gateway}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{adminLogin}}\",\n  \"senha\": \"{{adminSenha}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login com senha errada (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{adminLogin}}\",\n  \"senha\": \"senha-errada-123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"mensagem de login recusado\", () => pm.expect(pm.response.json().mensagem).to.eql(\"Login ou senha invalidos.\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login ADMINISTRADOR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{adminLogin}}\",\n  \"senha\": \"{{adminSenha}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const u = pm.response.json();",
+                  "pm.test(\"usuario logado\", () => {",
+                  "  pm.expect(u.login).to.eql(pm.collectionVariables.get(\"adminLogin\"));",
+                  "  pm.expect(u.perfis).to.include(\"ADMINISTRADOR\");",
+                  "});",
+                  "pm.test(\"cookie SCMAF_TOKEN gravado\", () => pm.expect(pm.cookies.has(\"SCMAF_TOKEN\")).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"mesmo usuario\", () => pm.expect(pm.response.json().login).to.eql(pm.collectionVariables.get(\"adminLogin\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me depois do logout (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login ADMINISTRADOR (para as proximas pastas)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{adminLogin}}\",\n  \"senha\": \"{{adminSenha}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Seguranca",
+      "description": "Rotas internas e desconhecidas nunca chegam aos servicos. Rode logado (pasta 02).",
+      "item": [
+        {
+          "name": "Rota interna /api/fiscais/existe (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/fiscais/existe?ucId=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rota interna /api/fiscais/por-usuario (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/fiscais/por-usuario/1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rota interna /api/unidades-conservacao/existe (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/unidades-conservacao/existe?oagId=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rota interna /internal/usuarios (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/internal/usuarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "JWKS pela Gateway (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/.well-known/jwks.json"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rota desconhecida (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/qualquer-coisa"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Servicos extraidos",
+      "description": "Repasse aos servicos de cada colega. Precisa das rotas ligadas na Gateway: ROTA_UC, ROTA_USUARIO e ROTA_FISCAL = true. ATENCAO: o cadastro de fiscal cria um usuario e um fiscal de verdade no banco.",
+      "item": [
+        {
+          "name": "Unidades de conservacao - lista",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/unidades-conservacao"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const conteudo = pm.response.json().conteudo || [];",
+                  "console.log(\"UCs:\", conteudo.length);",
+                  "const ativa = conteudo.find(u => u.status === \"ATIVO\");",
+                  "if (ativa) pm.collectionVariables.set(\"ucId\", ativa.id);",
+                  "pm.test(\"ha uma UC ativa para o cadastro de fiscal\", () => pm.expect(ativa).to.not.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Usuarios - lista",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/usuarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fiscais - lista (composta com o usuario-service)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/fiscais"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const conteudo = pm.response.json().conteudo || [];",
+                  "pm.test(\"cada fiscal traz nome e e-mail\", () => conteudo.forEach(f => {",
+                  "  pm.expect(f.nome).to.be.a(\"string\");",
+                  "  pm.expect(f.email).to.be.a(\"string\");",
+                  "}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fiscal - cadastrar (RF21)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/fiscais",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matricula\": \"{{matricula}}\",\n  \"nome\": \"Fiscal Postman\",\n  \"email\": \"{{emailFiscal}}\",\n  \"telefone\": \"71999990000\",\n  \"unidadeConservacaoId\": \"{{ucId}}\",\n  \"senhaInicial\": \"Fiscal@2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const n = Date.now() % 1000000;",
+                  "pm.collectionVariables.set(\"matricula\", \"T\" + n);",
+                  "pm.collectionVariables.set(\"emailFiscal\", \"fiscal\" + n + \"@teste.local\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+                  "const f = pm.response.json();",
+                  "pm.collectionVariables.set(\"fiscalId\", f.id);",
+                  "pm.test(\"nome, e-mail e UC\", () => {",
+                  "  pm.expect(f.nome).to.eql(\"Fiscal Postman\");",
+                  "  pm.expect(f.email).to.eql(pm.collectionVariables.get(\"emailFiscal\"));",
+                  "  pm.expect(String(f.unidadeConservacaoId)).to.eql(String(pm.collectionVariables.get(\"ucId\")));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fiscal - matricula repetida (compensacao)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/fiscais",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matricula\": \"{{matricula}}\",\n  \"nome\": \"Fiscal Repetido\",\n  \"email\": \"repetido{{matricula}}@teste.local\",\n  \"telefone\": \"71999990000\",\n  \"unidadeConservacaoId\": \"{{ucId}}\",\n  \"senhaInicial\": \"Fiscal@2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"recusado pelo fiscal-service (4xx)\", () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "console.log(\"Resposta:\", pm.response.text());",
+                  "console.log(\"Confira no log da Gateway a saga CADASTRAR_FISCAL como COMPENSADA e o usuario excluido.\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fiscal - detalhe",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/fiscais/{{fiscalId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"composto\", () => pm.expect(pm.response.json().nome).to.eql(\"Fiscal Postman\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fiscal - editar nome e telefone (RF22)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/fiscais/{{fiscalId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matricula\": \"{{matricula}}\",\n  \"nome\": \"Fiscal Postman Editado\",\n  \"email\": \"{{emailFiscal}}\",\n  \"telefone\": \"71988880000\",\n  \"unidadeConservacaoId\": \"{{ucId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const f = pm.response.json();",
+                  "pm.test(\"nome e telefone atualizados\", () => {",
+                  "  pm.expect(f.nome).to.eql(\"Fiscal Postman Editado\");",
+                  "  pm.expect(f.telefone).to.eql(\"71988880000\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Encerrar",
+      "description": "Sai da sessao.",
+      "item": [
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "adminLogin",
+      "value": "admin@scmaf.local"
+    },
+    {
+      "key": "adminSenha",
+      "value": "Scmaf@2026"
+    },
+    {
+      "key": "xsrf",
+      "value": ""
+    },
+    {
+      "key": "ucId",
+      "value": ""
+    },
+    {
+      "key": "fiscalId",
+      "value": ""
+    },
+    {
+      "key": "matricula",
+      "value": ""
+    },
+    {
+      "key": "emailFiscal",
+      "value": ""
+    }
+  ]
+}
