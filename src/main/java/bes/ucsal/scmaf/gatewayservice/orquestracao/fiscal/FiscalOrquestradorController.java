@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * GET (lista e detalhe), POST e PUT de /api/fiscais. So recebe requisicoes quando
- * scmaf.rotas.fiscal=true; antes disso, a rota do monolito atende esses caminhos.
+ * scmaf.rotas.fiscal=true;
  * Inativar, reativar, historico e exclusao sao repassados direto ao fiscal-service.
  */
 @RestController

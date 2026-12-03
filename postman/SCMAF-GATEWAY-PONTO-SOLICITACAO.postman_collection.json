@@ -1,0 +1,1456 @@
+{
+ "info": {
+  "name": "SCMAF - gateway-service - pontos e solicitacoes",
+  "description": "Fluxos do ponto-service e do solicitacao-service (Felipe) pela Gateway, com o token interno HS256.\n\nPre-requisitos: ROTA_USUARIO, ROTA_FISCAL, ROTA_UC, ROTA_PONTO e ROTA_SOLICITACAO = true; SCMAF_JWT_SECRET igual na Gateway e nos dois servicos; cadastro de fiscal funcionando (POST /internal/usuarios no usuario-service).\n\nRode pelo Runner, a collection inteira e na ordem: cada pasta loga com o perfil que precisa.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "gateway",
+   "value": "http://localhost:8080"
+  },
+  {
+   "key": "adminLogin",
+   "value": "admin@scmaf.local"
+  },
+  {
+   "key": "adminSenha",
+   "value": "Scmaf@2026"
+  },
+  {
+   "key": "xsrf",
+   "value": ""
+  },
+  {
+   "key": "ucId",
+   "value": ""
+  },
+  {
+   "key": "emailFiscal",
+   "value": ""
+  },
+  {
+   "key": "senhaFiscal",
+   "value": "Fiscal@2026"
+  },
+  {
+   "key": "emailUsuario",
+   "value": ""
+  },
+  {
+   "key": "senhaUsuario",
+   "value": "Usuario@2026"
+  },
+  {
+   "key": "pontoId",
+   "value": ""
+  },
+  {
+   "key": "pontoSigla",
+   "value": ""
+  },
+  {
+   "key": "usoId",
+   "value": ""
+  },
+  {
+   "key": "instalacaoId",
+   "value": ""
+  },
+  {
+   "key": "dataUso",
+   "value": ""
+  }
+ ],
+ "item": [
+  {
+   "name": "00 Preparar (ADMINISTRADOR)",
+   "item": [
+    {
+     "name": "CSRF",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/auth/csrf"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+         "pm.collectionVariables.set(\"xsrf\", pm.cookies.get(\"XSRF-TOKEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Login ADMINISTRADOR",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/login",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"login\": \"{{adminLogin}}\",\n  \"senha\": \"{{adminSenha}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"perfil ADMINISTRADOR\", () => pm.expect(pm.response.json().perfis).to.include(\"ADMINISTRADOR\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "UC ativa",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/unidades-conservacao"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "const ativa = (pm.response.json().conteudo || []).find(u => u.status === \"ATIVO\");",
+         "if (ativa) pm.collectionVariables.set(\"ucId\", ativa.id);",
+         "pm.test(\"ha uma UC ativa\", () => pm.expect(ativa).to.not.be.undefined);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Fiscal da UC (COLABORADOR)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/fiscais",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"matricula\": \"{{matricula}}\",\n  \"nome\": \"Fiscal Pontos\",\n  \"email\": \"{{emailFiscal}}\",\n  \"telefone\": \"71999990001\",\n  \"unidadeConservacaoId\": \"{{ucId}}\",\n  \"senhaInicial\": \"{{senhaFiscal}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const n = Date.now() % 1000000;",
+         "pm.collectionVariables.set(\"matricula\", \"P\" + n);",
+         "pm.collectionVariables.set(\"emailFiscal\", \"fiscal.ponto\" + n + \"@teste.local\");"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Usuario comum (USUARIO)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/usuarios",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"login\": \"{{emailUsuario}}\",\n  \"nome\": \"Usuario Pontos\",\n  \"telefone\": \"71999990002\",\n  \"perfis\": [\n    \"USUARIO\"\n  ],\n  \"senhaInicial\": \"{{senhaUsuario}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.collectionVariables.set(\"emailUsuario\", \"usuario.ponto\" + (Date.now() % 1000000) + \"@teste.local\");"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 201\", () => pm.response.to.have.status(201));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Logout",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/logout"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "description": "Cria um fiscal e um usuario novos a cada execucao."
+  },
+  {
+   "name": "01 Pontos (fiscal)",
+   "item": [
+    {
+     "name": "CSRF",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/auth/csrf"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+         "pm.collectionVariables.set(\"xsrf\", pm.cookies.get(\"XSRF-TOKEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Login fiscal",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/login",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"login\": \"{{emailFiscal}}\",\n  \"senha\": \"{{senhaFiscal}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"perfil COLABORADOR\", () => pm.expect(pm.response.json().perfis).to.include(\"COLABORADOR\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cadastrar ponto (RN20 + sigla da UC)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/pontos",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"sigla\": \"{{pontoSigla}}\",\n  \"nome\": \"Trilha Postman\",\n  \"tipo\": \"TRILHA_PESQUISA\",\n  \"descricao\": \"Criado pela collection\",\n  \"capacidade\": {\n    \"valor\": 20,\n    \"unidade\": \"PESSOAS\"\n  },\n  \"coordenadas\": {\n    \"latitude\": -12.97,\n    \"longitude\": -38.5\n  },\n  \"equipamentos\": [],\n  \"softwares\": []\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.collectionVariables.set(\"pontoSigla\", \"PM\" + (Date.now() % 100000));"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+         "const p = pm.response.json();",
+         "pm.collectionVariables.set(\"pontoId\", p.id);",
+         "pm.test(\"UC do fiscal\", () => pm.expect(String(p.unidadeConservacaoId)).to.eql(String(pm.collectionVariables.get(\"ucId\"))));",
+         "pm.test(\"sigla da UC preenchida pela Gateway\", () => pm.expect(p.unidadeConservacaoSigla).to.be.a(\"string\"));",
+         "pm.test(\"X-Auditoria-Evento nao chega ao front\", () => pm.expect(pm.response.headers.has(\"X-Auditoria-Evento\")).to.be.false);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Detalhe do ponto",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/pontos/{{pontoId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"sigla da UC\", () => pm.expect(pm.response.json().unidadeConservacaoSigla).to.be.a(\"string\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Lista de pontos (com sigla da UC)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/pontos?size=50"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "const p = pm.response.json().conteudo.find(x => String(x.id) === String(pm.collectionVariables.get(\"pontoId\")));",
+         "pm.test(\"ponto na lista com sigla da UC\", () => pm.expect(p && p.unidadeConservacaoSigla).to.be.a(\"string\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Editar ponto",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/pontos/{{pontoId}}",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"sigla\": \"{{pontoSigla}}\",\n  \"nome\": \"Trilha Postman (editada)\",\n  \"tipo\": \"TRILHA_PESQUISA\",\n  \"descricao\": \"Editado pela collection\",\n  \"capacidade\": {\n    \"valor\": 25,\n    \"unidade\": \"PESSOAS\"\n  },\n  \"coordenadas\": {\n    \"latitude\": -12.97,\n    \"longitude\": -38.5\n  },\n  \"equipamentos\": [],\n  \"softwares\": []\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"nome novo\", () => pm.expect(pm.response.json().nome).to.eql(\"Trilha Postman (editada)\"));",
+         "pm.test(\"X-Auditoria-Evento nao chega ao front\", () => pm.expect(pm.response.headers.has(\"X-Auditoria-Evento\")).to.be.false);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Logout",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/logout"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "02 Solicitacoes (usuario)",
+   "item": [
+    {
+     "name": "CSRF",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/auth/csrf"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+         "pm.collectionVariables.set(\"xsrf\", pm.cookies.get(\"XSRF-TOKEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Login usuario",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/login",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"login\": \"{{emailUsuario}}\",\n  \"senha\": \"{{senhaUsuario}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"perfil USUARIO\", () => pm.expect(pm.response.json().perfis).to.include(\"USUARIO\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pedir uso (RF47)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/solicitacoes-uso",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"pontoId\": \"{{pontoId}}\",\n  \"dataUso\": \"{{dataUso}}\",\n  \"horaInicio\": \"08:00\",\n  \"horaFim\": \"09:00\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const d = new Date(Date.now() + 7 * 24 * 3600 * 1000);",
+         "pm.collectionVariables.set(\"dataUso\", d.toISOString().slice(0, 10));"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+         "const s = pm.response.json();",
+         "pm.collectionVariables.set(\"usoId\", s.id);",
+         "pm.test(\"sigla do ponto copiada\", () => pm.expect(s.pontoSigla).to.eql(pm.collectionVariables.get(\"pontoSigla\")));",
+         "pm.test(\"PENDENTE\", () => pm.expect(s.status).to.eql(\"PENDENTE\"));",
+         "pm.test(\"X-Auditoria-Evento nao chega ao front\", () => pm.expect(pm.response.headers.has(\"X-Auditoria-Evento\")).to.be.false);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Editar pedido de uso (RF48)",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/solicitacoes-uso/{{usoId}}",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"pontoId\": \"{{pontoId}}\",\n  \"dataUso\": \"{{dataUso}}\",\n  \"horaInicio\": \"09:00\",\n  \"horaFim\": \"10:00\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"hora nova\", () => pm.expect(pm.response.json().horaInicio).to.match(/^09:00/));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pedir uso sem ponto (400)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/solicitacoes-uso",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"dataUso\": \"{{dataUso}}\",\n  \"horaInicio\": \"08:00\",\n  \"horaFim\": \"09:00\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 400\", () => pm.response.to.have.status(400));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pedir uso de ponto inexistente (404)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/solicitacoes-uso",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"pontoId\": 999999,\n  \"dataUso\": \"{{dataUso}}\",\n  \"horaInicio\": \"08:00\",\n  \"horaFim\": \"09:00\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 404\", () => pm.response.to.have.status(404));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pedir instalacao (RF52)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/solicitacoes-instalacao",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"pontoId\": \"{{pontoId}}\",\n  \"equipamentos\": [\n    \"CAMERA\"\n  ],\n  \"softwares\": [\n    {\n      \"nome\": \"Contador\",\n      \"urlDownload\": \"https://exemplo.org/contador\",\n      \"tipoLicenca\": \"SOFTWARE_LIVRE\",\n      \"objetivo\": \"Contar visitantes\"\n    }\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set(\"instalacaoId\", pm.response.json().id);",
+         "pm.test(\"X-Auditoria-Evento nao chega ao front\", () => pm.expect(pm.response.headers.has(\"X-Auditoria-Evento\")).to.be.false);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Minhas solicitacoes de uso (rota repassada)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/solicitacoes-uso"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"pedido na lista\", () => pm.expect(pm.response.json().map(s => String(s.id))).to.include(String(pm.collectionVariables.get(\"usoId\"))));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Usuario nao aprova (403)",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/solicitacoes-uso/{{usoId}}/aprovar"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Usuario nao ve a fila (403)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/solicitacoes-uso/pendentes"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Logout",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/logout"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "03 Avaliacao (fiscal)",
+   "item": [
+    {
+     "name": "CSRF",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/auth/csrf"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+         "pm.collectionVariables.set(\"xsrf\", pm.cookies.get(\"XSRF-TOKEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Login fiscal",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/login",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"login\": \"{{emailFiscal}}\",\n  \"senha\": \"{{senhaFiscal}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"perfil COLABORADOR\", () => pm.expect(pm.response.json().perfis).to.include(\"COLABORADOR\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Fila de uso (rota repassada)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/solicitacoes-uso/pendentes"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"pedido na fila\", () => pm.expect(pm.response.json().map(s => String(s.id))).to.include(String(pm.collectionVariables.get(\"usoId\"))));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Aprovar uso (saga)",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/solicitacoes-uso/{{usoId}}/aprovar"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Aprovar de novo (422)",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/solicitacoes-uso/{{usoId}}/aprovar"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 422\", () => pm.response.to.have.status(422));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Excluir ponto com solicitacoes (422, RN07)",
+     "request": {
+      "method": "DELETE",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/pontos/{{pontoId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"RN07\", () => pm.expect(pm.response.json().mensagem).to.include(\"RN07\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Inativar ponto com reserva (422, QA-13)",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/pontos/{{pontoId}}/inativar",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"motivo\": \"MANUTENCAO\",\n  \"descricao\": \"teste\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"QA-13\", () => pm.expect(pm.response.json().mensagem).to.include(\"QA-13\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Fila de instalacao (rota repassada)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/solicitacoes-instalacao/pendentes"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Aprovar instalacao (RN20)",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/solicitacoes-instalacao/{{instalacaoId}}/aprovar"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Concluir instalacao (saga)",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/solicitacoes-instalacao/{{instalacaoId}}/concluir",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"especiesPorSoftware\": [\n    [\n      \"Visitantes\"\n    ]\n  ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Ponto recebeu os itens",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/pontos/{{pontoId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "const p = pm.response.json();",
+         "pm.test(\"camera instalada\", () => pm.expect(p.equipamentos.map(e => e.tipo)).to.include(\"CAMERA\"));",
+         "pm.test(\"software instalado\", () => pm.expect(p.softwares.map(s => s.nome)).to.include(\"Contador\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Logout",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/logout"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "04 Liberacao (usuario)",
+   "item": [
+    {
+     "name": "CSRF",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/auth/csrf"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+         "pm.collectionVariables.set(\"xsrf\", pm.cookies.get(\"XSRF-TOKEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Login usuario",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/login",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"login\": \"{{emailUsuario}}\",\n  \"senha\": \"{{senhaUsuario}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"perfil USUARIO\", () => pm.expect(pm.response.json().perfis).to.include(\"USUARIO\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Confirmar liberacao (saga)",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/solicitacoes-uso/{{usoId}}/confirmar-liberacao"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pedido CONCLUIDO",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/solicitacoes-uso"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "const s = pm.response.json().find(x => String(x.id) === String(pm.collectionVariables.get(\"usoId\")));",
+         "pm.test(\"CONCLUIDA\", () => pm.expect(s.status).to.eql(\"CONCLUIDA\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Logout",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/logout"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "05 Seguranca",
+   "item": [
+    {
+     "name": "CSRF",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/auth/csrf"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+         "pm.collectionVariables.set(\"xsrf\", pm.cookies.get(\"XSRF-TOKEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Login usuario",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/login",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"login\": \"{{emailUsuario}}\",\n  \"senha\": \"{{senhaUsuario}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"perfil USUARIO\", () => pm.expect(pm.response.json().perfis).to.include(\"USUARIO\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "/internal/pontos nao e exposto (403)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/internal/pontos/{{pontoId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "/internal/solicitacoes nao e exposto (403)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/internal/solicitacoes/ponto/{{pontoId}}/vinculos"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Usuario nao cadastra ponto (403)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/pontos",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"sigla\": \"X\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Logout",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/logout"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

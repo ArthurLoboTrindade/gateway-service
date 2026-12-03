@@ -1,9 +1,6 @@
 package bes.ucsal.scmaf.gatewayservice.orquestracao.exclusao;
 
-import bes.ucsal.scmaf.gatewayservice.clientes.AuditoriaClient;
-import bes.ucsal.scmaf.gatewayservice.clientes.FiscalClient;
-import bes.ucsal.scmaf.gatewayservice.clientes.RecursoClient;
-import bes.ucsal.scmaf.gatewayservice.clientes.UnidadeConservacaoClient;
+import bes.ucsal.scmaf.gatewayservice.clientes.*;
 import bes.ucsal.scmaf.gatewayservice.core.web.dto.ErroResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,31 +24,30 @@ public class ExclusaoController {
             "Existe vinculo com outro registro, por isso a operacao foi recusada.";
 
     private final FiscalClient fiscais;
+    private final PontoClient pontos;
     private final UnidadeConservacaoClient ucs;
     private final RecursoClient recursos;
     private final AuditoriaClient auditoria;
     private final String servicoUc;
     private final String servicoOrgaoGestor;
-    private final String servicoPonto;
     private final String servicoManejo;
     private final boolean verificarPonto;
     private final boolean verificarManejo;
 
-    public ExclusaoController(FiscalClient fiscais, UnidadeConservacaoClient ucs, RecursoClient recursos,
+    public ExclusaoController(FiscalClient fiscais, PontoClient pontos, UnidadeConservacaoClient ucs, RecursoClient recursos,
                               AuditoriaClient auditoria,
                               @Value("${scmaf.servicos.unidade-conservacao}") String servicoUc,
                               @Value("${scmaf.servicos.orgao-gestor}") String servicoOrgaoGestor,
-                              @Value("${scmaf.servicos.ponto}") String servicoPonto,
                               @Value("${scmaf.servicos.manejo}") String servicoManejo,
                               @Value("${scmaf.vinculos.verificar-ponto}") boolean verificarPonto,
                               @Value("${scmaf.vinculos.verificar-manejo}") boolean verificarManejo) {
         this.fiscais = fiscais;
+        this.pontos = pontos;
         this.ucs = ucs;
         this.recursos = recursos;
         this.auditoria = auditoria;
         this.servicoUc = servicoUc;
         this.servicoOrgaoGestor = servicoOrgaoGestor;
-        this.servicoPonto = servicoPonto;
         this.servicoManejo = servicoManejo;
         this.verificarPonto = verificarPonto;
         this.verificarManejo = verificarManejo;
@@ -60,7 +56,7 @@ public class ExclusaoController {
     @DeleteMapping("/api/unidades-conservacao/{id}")
     public ResponseEntity<?> excluirUnidadeConservacao(@PathVariable Long id, HttpServletRequest requisicao) {
         boolean vinculo = fiscais.existePorUc(id)
-                || (verificarPonto && recursos.existe(servicoPonto, "/api/pontos/existe?ucId=" + id))
+                || (verificarPonto && pontos.existePorUc(id))
                 || (verificarManejo && recursos.existe(servicoManejo, "/api/areas-manejo/existe?ucId=" + id));
         if (vinculo) return conflito(requisicao);
         return excluir(servicoUc, "/api/unidades-conservacao/" + id, "UnidadeConservacao", id);

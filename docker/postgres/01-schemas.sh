@@ -21,9 +21,6 @@ criar "$DB_USER_AUDITORIA" "$DB_PASS_AUDITORIA" "${DB_SCHEMA_AUDITORIA:-scmaf_au
 criar "$DB_USER_USUARIO"   "$DB_PASS_USUARIO"   "${DB_SCHEMA_USUARIO:-usuario_service}"
 criar "$DB_USER_FISCAL"    "$DB_PASS_FISCAL"    "${DB_SCHEMA_FISCAL:-scmaf_fiscal}"
 criar "$DB_USER_UC"        "$DB_PASS_UC"        "${DB_SCHEMA_UC:-scmaf_uc}"
+criar "$DB_USER_PONTO"       "$DB_PASS_PONTO"       "${DB_SCHEMA_PONTO:-scmaf_ponto}"
+criar "$DB_USER_SOLICITACAO" "$DB_PASS_SOLICITACAO" "${DB_SCHEMA_SOLICITACAO:-scmaf_solicitacao}"
 
-# Monolito: usa o schema public, como hoje
-psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<SQL
-CREATE USER "$DB_USER_MONOLITO" WITH PASSWORD '$DB_PASS_MONOLITO';
-GRANT ALL ON SCHEMA public TO "$DB_USER_MONOLITO";
-SQL

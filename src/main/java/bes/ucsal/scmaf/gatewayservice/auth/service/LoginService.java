@@ -53,7 +53,7 @@ public class LoginService {
         CredencialResponse usuario = credencial.get();
 
         Optional<FiscalServicoResponse> fiscal = fiscais.porUsuario(usuario.id());
-        Boolean fiscalAtivo = fiscal.map(FiscalServicoResponse::ativo).orElse(null);
+        Boolean fiscalAtivo = fiscal.map(FiscalServicoResponse::estaAtivo).orElse(null);
         Long ucId = fiscal.map(FiscalServicoResponse::unidadeConservacaoId).orElse(null);
 
         try {
