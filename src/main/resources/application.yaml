@@ -35,9 +35,9 @@ management:
         include: health
 
 scmaf:
-  monolito:
-    url: ${MONOLITO_URL:http://localhost:8080}
   cookie-token: SCMAF_TOKEN
+  jwt:
+    segredo-interno: ${SCMAF_JWT_SECRET:}
   cookie-seguro: ${COOKIE_SEGURO:false}
   servicos:
     auth: auth-service

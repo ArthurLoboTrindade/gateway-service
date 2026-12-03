@@ -48,7 +48,18 @@ public class SecurityConfig {
                         .hasRole("ADMINISTRADOR")
                         .requestMatchers(HttpMethod.GET, "/api/pontos/**").hasAnyRole("COLABORADOR", "USUARIO")
                         .requestMatchers("/api/pontos/**", "/api/relatorios/colaborador/**").hasRole("COLABORADOR")
-                        .requestMatchers("/api/solicitacoes-uso/**", "/api/solicitacoes-instalacao/**")
+                        .requestMatchers(HttpMethod.GET, "/api/solicitacoes-uso/pendentes",
+                                "/api/solicitacoes-instalacao/pendentes", "/api/solicitacoes-instalacao/aprovadas")
+                        .hasRole("COLABORADOR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/solicitacoes-uso/*/aprovar",
+                                "/api/solicitacoes-uso/*/reprovar", "/api/solicitacoes-instalacao/*/aprovar",
+                                "/api/solicitacoes-instalacao/*/reprovar", "/api/solicitacoes-instalacao/*/concluir")
+                        .hasRole("COLABORADOR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/solicitacoes-uso/*/confirmar-liberacao")
+                        .hasRole("USUARIO")
+                        .requestMatchers("/api/solicitacoes-instalacao", "/api/solicitacoes-instalacao/**")
+                        .hasRole("USUARIO")
+                        .requestMatchers("/api/solicitacoes-uso", "/api/solicitacoes-uso/**")
                         .hasAnyRole("COLABORADOR", "USUARIO")
                         .requestMatchers("/api/relatorios/usuario/**").hasRole("USUARIO")
                         .anyRequest().denyAll())

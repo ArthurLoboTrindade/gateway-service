@@ -56,9 +56,14 @@ public final class ContratosServicos {
     }
 
     public record FiscalServicoResponse(Long id, String matricula, Long usuarioId, Long unidadeConservacaoId,
-                                        LocalDateTime dataCadastro, String status) {
-        public boolean ativo() {
-            return "ATIVO".equalsIgnoreCase(status);
+                                        LocalDateTime dataCadastro, String status, Boolean ativo) {
+        public boolean estaAtivo() {
+            return ativo != null ? ativo : "ATIVO".equalsIgnoreCase(status);
+        }
+
+        public String statusEfetivo() {
+            if (status != null) return status;
+            return ativo == null ? null : (ativo ? "ATIVO" : "INATIVO");
         }
     }
 

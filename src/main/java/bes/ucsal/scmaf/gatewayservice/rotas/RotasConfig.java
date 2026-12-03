@@ -1,5 +1,6 @@
 package bes.ucsal.scmaf.gatewayservice.rotas;
 
+import bes.ucsal.scmaf.gatewayservice.config.TokenInterno;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -20,12 +21,18 @@ public class RotasConfig {
 
     private final AuditoriaRotas auditoria;
     private final RequestPredicate orquestradas;
+    private final TokenInternoRotas tokenInterno;
+
 
     public RotasConfig(AuditoriaRotas auditoria,
+                        TokenInternoRotas tokenInterno,
                        @Value("${scmaf.rotas.fiscal}") boolean fiscal,
                        @Value("${scmaf.rotas.unidade-conservacao}") boolean unidadeConservacao,
-                       @Value("${scmaf.rotas.orgao-gestor}") boolean orgaoGestor) {
+                       @Value("${scmaf.rotas.orgao-gestor}") boolean orgaoGestor,
+                       @Value("${scmaf.rotas.ponto}") boolean ponto,
+                       @Value("${scmaf.rotas.solicitacao}") boolean solicitacao) {
         this.auditoria = auditoria;
+        this.tokenInterno = tokenInterno;
         RequestPredicate p = path("/api/auth/**");
         if (fiscal) {
             p = p.or(GET("/api/fiscais")).or(GET("/api/fiscais/{id}"))
@@ -36,6 +43,19 @@ public class RotasConfig {
         }
         if (orgaoGestor) {
             p = p.or(DELETE("/api/orgaos-gestores/{id}"));        // checagem de vinculo
+        }
+        if (ponto) {
+            // todo /api/pontos passa pelo PontoOrquestradorController (sigla da UC, RN20, RN07, QA-13)
+            p = p.or(path("/api/pontos/**"));
+        }
+        if (solicitacao) {
+            // o que depende do ponto-service: SolicitacaoOrquestradorController
+            p = p.or(POST("/api/solicitacoes-uso")).or(PUT("/api/solicitacoes-uso/{id}"))
+                    .or(PATCH("/api/solicitacoes-uso/{id}/aprovar"))
+                    .or(PATCH("/api/solicitacoes-uso/{id}/confirmar-liberacao"))
+                    .or(POST("/api/solicitacoes-instalacao")).or(PUT("/api/solicitacoes-instalacao/{id}"))
+                    .or(PATCH("/api/solicitacoes-instalacao/{id}/aprovar"))
+                    .or(PATCH("/api/solicitacoes-instalacao/{id}/concluir"));
         }
         this.orquestradas = p;
     }
@@ -87,6 +107,17 @@ public class RotasConfig {
         return rota("manejo", servico, "AreaManejo", "/api/areas-manejo/**", "/api/tipos-manejo/**");
     }
 
+    @Bean @Order(10)
+    @ConditionalOnProperty(name = "scmaf.rotas.solicitacao", havingValue = "true")
+    RouterFunction<ServerResponse> rotaSolicitacoes(@Value("${scmaf.servicos.solicitacao}") String servico) {
+        return route("solicitacoes")
+                .route(repassavel("/api/solicitacoes-uso/**").or(repassavel("/api/solicitacoes-instalacao/**")), http())
+                .before(tokenInterno.trocarToken())
+                .after(tokenInterno.auditarPeloCabecalho())
+                .filter(lb(servico))
+                .build();
+    }
+
     /** A auditoria so e consultada pelo front (GET); o registro e interno. */
     @Bean @Order(10)
     @ConditionalOnProperty(name = "scmaf.rotas.auditoria", havingValue = "true")
@@ -94,16 +125,6 @@ public class RotasConfig {
         return route("auditoria")
                 .route(GET("/api/auditoria").or(GET("/api/auditoria/**")), http())
                 .filter(lb(servico))
-                .build();
-    }
-
-
-    @Bean
-    @Order(Ordered.LOWEST_PRECEDENCE)
-    RouterFunction<ServerResponse> rotaMonolito(@Value("${scmaf.monolito.url}") String url) {
-        return route("monolito")
-                .route(repassavel("/api/**"), http())
-                .before(uri(url))
                 .build();
     }
 }

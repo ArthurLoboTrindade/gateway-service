@@ -1,9 +1,25 @@
 {
   "info": {
     "name": "SCMAF - gateway-service",
-    "description": "Login, seguranca, rotas e fluxos orquestrados, sempre pela Gateway, como o front faz.\n\nRode pelo Runner, pasta por pasta e na ordem: a pasta 01 deixa o administrador logado para as seguintes.",
+    "description": "Login, seguranca, CRUD dos servicos extraidos e fluxos orquestrados, sempre pela Gateway, como o front faz.\n\nRode pelo Runner, pasta por pasta e na ordem: a pasta 01 deixa o administrador logado e as pastas 03 a 05 criam os registros usados pelas seguintes.\n\nATENCAO: as pastas 03 a 07 gravam dados de verdade (UC, usuario e fiscal de teste).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const url = pm.collectionVariables.get(\"gateway\");",
+          "if (pm.request.method !== \"GET\" && url) {",
+          "  pm.cookies.jar().get(url, \"XSRF-TOKEN\", (erro, valor) => {",
+          "    if (!erro && valor) pm.collectionVariables.set(\"xsrf\", valor);",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
   "item": [
     {
       "name": "00 Health",
@@ -393,11 +409,11 @@
       ]
     },
     {
-      "name": "03 Servicos extraidos",
-      "description": "Repasse aos servicos de cada colega. Precisa das rotas ligadas na Gateway: ROTA_UC, ROTA_USUARIO e ROTA_FISCAL = true. ATENCAO: o cadastro de fiscal cria um usuario e um fiscal de verdade no banco.",
+      "name": "03 Unidades de conservacao",
+      "description": "CRUD de UC no unidade-conservacao-service (Joao). Precisa de ROTA_UC=true. Cria uma UC de teste usada pelas pastas seguintes. O orgaoGestorId vem da primeira UC da lista; se a lista estiver vazia, preencha a variavel oagId.",
       "item": [
         {
-          "name": "Unidades de conservacao - lista",
+          "name": "Listar",
           "request": {
             "method": "GET",
             "header": [],
@@ -410,18 +426,239 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "const conteudo = pm.response.json().conteudo || [];",
-                  "console.log(\"UCs:\", conteudo.length);",
-                  "const ativa = conteudo.find(u => u.status === \"ATIVO\");",
-                  "if (ativa) pm.collectionVariables.set(\"ucId\", ativa.id);",
-                  "pm.test(\"ha uma UC ativa para o cadastro de fiscal\", () => pm.expect(ativa).to.not.be.undefined);"
+                  "const lista = pm.response.json().conteudo || [];",
+                  "if (lista.length && !pm.collectionVariables.get(\"oagId\")) pm.collectionVariables.set(\"oagId\", lista[0].orgaoGestorId);",
+                  "pm.test(\"ha orgao gestor para o cadastro\", () => pm.expect(pm.collectionVariables.get(\"oagId\")).to.not.be.empty);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Usuarios - lista",
+          "name": "Cadastrar UC de teste",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/unidades-conservacao",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sigla\": \"{{ucSigla}}\",\n  \"nome\": \"UC Postman {{ucSigla}}\",\n  \"contato\": {\n    \"email\": \"uc@teste.local\",\n    \"telefone\": \"7133330000\"\n  },\n  \"gestor\": {\n    \"nome\": \"Gestor Postman\",\n    \"cargo\": \"Chefe\",\n    \"email\": \"gestor@teste.local\",\n    \"telefone\": \"7133331111\"\n  },\n  \"orgaoGestorId\": \"{{oagId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const n = Date.now() % 1000000;",
+                  "pm.collectionVariables.set(\"ucSigla\", \"PM\" + n);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+                  "const uc = pm.response.json();",
+                  "pm.collectionVariables.set(\"ucTesteId\", uc.id);",
+                  "pm.test(\"sigla e status\", () => {",
+                  "  pm.expect(uc.sigla).to.eql(pm.collectionVariables.get(\"ucSigla\"));",
+                  "  pm.expect(uc.status).to.eql(\"ATIVO\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cadastrar com sigla repetida (4xx)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/unidades-conservacao",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sigla\": \"{{ucSigla}}\",\n  \"nome\": \"UC repetida\",\n  \"contato\": {\n    \"email\": \"uc@teste.local\",\n    \"telefone\": \"7133330000\"\n  },\n  \"gestor\": {\n    \"nome\": \"Gestor Postman\",\n    \"cargo\": \"Chefe\",\n    \"email\": \"gestor@teste.local\",\n    \"telefone\": \"7133331111\"\n  },\n  \"orgaoGestorId\": \"{{oagId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"recusado pelo servico dono (4xx)\", () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "console.log(\"Resposta:\", pm.response.text());"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detalhe",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/unidades-conservacao/{{ucTesteId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"mesma sigla\", () => pm.expect(pm.response.json().sigla).to.eql(pm.collectionVariables.get(\"ucSigla\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar nome",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/unidades-conservacao/{{ucTesteId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sigla\": \"{{ucSigla}}\",\n  \"nome\": \"UC Postman Editada\",\n  \"contato\": {\n    \"email\": \"uc@teste.local\",\n    \"telefone\": \"7133330000\"\n  },\n  \"gestor\": {\n    \"nome\": \"Gestor Postman\",\n    \"cargo\": \"Chefe\",\n    \"email\": \"gestor@teste.local\",\n    \"telefone\": \"7133331111\"\n  },\n  \"orgaoGestorId\": \"{{oagId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"nome atualizado\", () => pm.expect(pm.response.json().nome).to.eql(\"UC Postman Editada\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inativar",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/unidades-conservacao/{{ucTesteId}}/inativar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detalhe depois de inativar",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/unidades-conservacao/{{ucTesteId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"INATIVO\", () => pm.expect(pm.response.json().status).to.eql(\"INATIVO\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reativar",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/unidades-conservacao/{{ucTesteId}}/reativar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Usuarios",
+      "description": "CRUD de usuario no usuario-service (Maria). Precisa de ROTA_USUARIO=true. Cria um usuario de teste com perfil USUARIO.",
+      "item": [
+        {
+          "name": "Listar",
           "request": {
             "method": "GET",
             "header": [],
@@ -440,7 +677,211 @@
           ]
         },
         {
-          "name": "Fiscais - lista (composta com o usuario-service)",
+          "name": "Cadastrar usuario de teste",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/usuarios",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{usuarioLogin}}\",\n  \"nome\": \"Usuario Postman\",\n  \"telefone\": \"71977770000\",\n  \"perfis\": [\n    \"USUARIO\"\n  ],\n  \"senhaInicial\": \"Usuario@2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const n = Date.now() % 1000000;",
+                  "pm.collectionVariables.set(\"usuarioLogin\", \"usuario\" + n + \"@teste.local\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+                  "const u = pm.response.json();",
+                  "pm.collectionVariables.set(\"usuarioTesteId\", u.id);",
+                  "pm.test(\"login e perfil\", () => {",
+                  "  pm.expect(u.login).to.eql(pm.collectionVariables.get(\"usuarioLogin\"));",
+                  "  pm.expect(u.perfis).to.include(\"USUARIO\");",
+                  "});",
+                  "pm.test(\"sem senha na resposta\", () => pm.expect(JSON.stringify(u).toLowerCase()).to.not.include(\"senha\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cadastrar com login repetido (4xx)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/usuarios",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{usuarioLogin}}\",\n  \"nome\": \"Usuario repetido\",\n  \"telefone\": \"71977770000\",\n  \"perfis\": [\n    \"USUARIO\"\n  ],\n  \"senhaInicial\": \"Usuario@2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"recusado pelo servico dono (4xx)\", () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "console.log(\"Resposta:\", pm.response.text());"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detalhe",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/usuarios/{{usuarioTesteId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"mesmo login\", () => pm.expect(pm.response.json().login).to.eql(pm.collectionVariables.get(\"usuarioLogin\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar nome",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/usuarios/{{usuarioTesteId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{usuarioLogin}}\",\n  \"nome\": \"Usuario Postman Editado\",\n  \"telefone\": \"71977770000\",\n  \"perfis\": [\n    \"USUARIO\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"nome atualizado\", () => pm.expect(pm.response.json().nome).to.eql(\"Usuario Postman Editado\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inativar",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/usuarios/{{usuarioTesteId}}/inativar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reativar",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/usuarios/{{usuarioTesteId}}/reativar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Fiscais",
+      "description": "Fluxos orquestrados de fiscal (usuario-service + fiscal-service). Precisa de ROTA_FISCAL, ROTA_USUARIO e ROTA_UC = true e da UC de teste da pasta 03.",
+      "item": [
+        {
+          "name": "Listar (composta com o usuario-service)",
           "request": {
             "method": "GET",
             "header": [],
@@ -453,8 +894,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
-                  "const conteudo = pm.response.json().conteudo || [];",
-                  "pm.test(\"cada fiscal traz nome e e-mail\", () => conteudo.forEach(f => {",
+                  "const lista = pm.response.json().conteudo || [];",
+                  "pm.test(\"cada fiscal traz nome e e-mail\", () => lista.forEach(f => {",
                   "  pm.expect(f.nome).to.be.a(\"string\");",
                   "  pm.expect(f.email).to.be.a(\"string\");",
                   "}));"
@@ -464,7 +905,7 @@
           ]
         },
         {
-          "name": "Fiscal - cadastrar (RF21)",
+          "name": "Cadastrar na UC de teste (RF21)",
           "request": {
             "method": "POST",
             "header": [
@@ -480,7 +921,7 @@
             "url": "{{gateway}}/api/fiscais",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"matricula\": \"{{matricula}}\",\n  \"nome\": \"Fiscal Postman\",\n  \"email\": \"{{emailFiscal}}\",\n  \"telefone\": \"71999990000\",\n  \"unidadeConservacaoId\": \"{{ucId}}\",\n  \"senhaInicial\": \"Fiscal@2026\"\n}",
+              "raw": "{\n  \"matricula\": \"{{matricula}}\",\n  \"nome\": \"Fiscal Postman\",\n  \"email\": \"{{emailFiscal}}\",\n  \"telefone\": \"71999990000\",\n  \"unidadeConservacaoId\": \"{{ucTesteId}}\",\n  \"senhaInicial\": \"Fiscal@2026\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -508,10 +949,10 @@
                   "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
                   "const f = pm.response.json();",
                   "pm.collectionVariables.set(\"fiscalId\", f.id);",
-                  "pm.test(\"nome, e-mail e UC\", () => {",
+                  "pm.test(\"composto e na UC de teste\", () => {",
                   "  pm.expect(f.nome).to.eql(\"Fiscal Postman\");",
                   "  pm.expect(f.email).to.eql(pm.collectionVariables.get(\"emailFiscal\"));",
-                  "  pm.expect(String(f.unidadeConservacaoId)).to.eql(String(pm.collectionVariables.get(\"ucId\")));",
+                  "  pm.expect(String(f.unidadeConservacaoId)).to.eql(String(pm.collectionVariables.get(\"ucTesteId\")));",
                   "});"
                 ]
               }
@@ -519,7 +960,7 @@
           ]
         },
         {
-          "name": "Fiscal - matricula repetida (compensacao)",
+          "name": "Cadastrar com matricula repetida (compensacao)",
           "request": {
             "method": "POST",
             "header": [
@@ -535,7 +976,7 @@
             "url": "{{gateway}}/api/fiscais",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"matricula\": \"{{matricula}}\",\n  \"nome\": \"Fiscal Repetido\",\n  \"email\": \"repetido{{matricula}}@teste.local\",\n  \"telefone\": \"71999990000\",\n  \"unidadeConservacaoId\": \"{{ucId}}\",\n  \"senhaInicial\": \"Fiscal@2026\"\n}",
+              "raw": "{\n  \"matricula\": \"{{matricula}}\",\n  \"nome\": \"Fiscal Repetido\",\n  \"email\": \"repetido{{matricula}}@teste.local\",\n  \"telefone\": \"71999990000\",\n  \"unidadeConservacaoId\": \"{{ucTesteId}}\",\n  \"senhaInicial\": \"Fiscal@2026\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -549,16 +990,16 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"recusado pelo fiscal-service (4xx)\", () => pm.expect(pm.response.code).to.be.within(400, 499));",
+                  "pm.test(\"recusado pelo servico dono (4xx)\", () => pm.expect(pm.response.code).to.be.within(400, 499));",
                   "console.log(\"Resposta:\", pm.response.text());",
-                  "console.log(\"Confira no log da Gateway a saga CADASTRAR_FISCAL como COMPENSADA e o usuario excluido.\");"
+                  "console.log(\"Confira no log da Gateway a saga CADASTRAR_FISCAL como COMPENSADA.\");"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Fiscal - detalhe",
+          "name": "Detalhe",
           "request": {
             "method": "GET",
             "header": [],
@@ -578,7 +1019,7 @@
           ]
         },
         {
-          "name": "Fiscal - editar nome e telefone (RF22)",
+          "name": "Editar nome e telefone (RF22)",
           "request": {
             "method": "PUT",
             "header": [
@@ -594,7 +1035,7 @@
             "url": "{{gateway}}/api/fiscais/{{fiscalId}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"matricula\": \"{{matricula}}\",\n  \"nome\": \"Fiscal Postman Editado\",\n  \"email\": \"{{emailFiscal}}\",\n  \"telefone\": \"71988880000\",\n  \"unidadeConservacaoId\": \"{{ucId}}\"\n}",
+              "raw": "{\n  \"matricula\": \"{{matricula}}\",\n  \"nome\": \"Fiscal Postman Editado\",\n  \"email\": \"{{emailFiscal}}\",\n  \"telefone\": \"71988880000\",\n  \"unidadeConservacaoId\": \"{{ucTesteId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -618,11 +1059,399 @@
               }
             }
           ]
+        },
+        {
+          "name": "Inativar (repassado ao fiscal-service)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/fiscais/{{fiscalId}}/inativar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": \"AFASTAMENTO\",\n  \"descricao\": \"Teste pelo Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historico de status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/fiscais/{{fiscalId}}/historico"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reativar",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/fiscais/{{fiscalId}}/reativar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
     {
-      "name": "04 Encerrar",
+      "name": "06 Regras entre servicos",
+      "description": "Checagens que a Gateway faz no lugar das FKs do monolito. Excluir UC consulta fiscal, ponto e manejo: enquanto o ponto-service e o manejo-service nao existirem, use VINCULO_PONTO=false e VINCULO_MANEJO=false.",
+      "item": [
+        {
+          "name": "Excluir UC com fiscal (409)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/unidades-conservacao/{{ucTesteId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"mensagem do monolito\", () => pm.expect(pm.response.json().mensagem).to.include(\"Existe vinculo\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inativar a UC de teste",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/unidades-conservacao/{{ucTesteId}}/inativar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cadastrar fiscal em UC inativa (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/fiscais",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matricula\": \"{{matricula}}X\",\n  \"nome\": \"Fiscal UC inativa\",\n  \"email\": \"inativa{{matricula}}@teste.local\",\n  \"telefone\": \"71999990000\",\n  \"unidadeConservacaoId\": \"{{ucTesteId}}\",\n  \"senhaInicial\": \"Fiscal@2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"codigo UC_INATIVA\", () => pm.expect(pm.response.json().codigo).to.eql(\"UC_INATIVA\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reativar a UC de teste",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/unidades-conservacao/{{ucTesteId}}/reativar"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cadastrar UC descartavel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/unidades-conservacao",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sigla\": \"{{ucSiglaDescartavel}}\",\n  \"nome\": \"UC descartavel\",\n  \"contato\": {\n    \"email\": \"uc@teste.local\",\n    \"telefone\": \"7133330000\"\n  },\n  \"gestor\": {\n    \"nome\": \"Gestor Postman\",\n    \"cargo\": \"Chefe\",\n    \"email\": \"gestor@teste.local\",\n    \"telefone\": \"7133331111\"\n  },\n  \"orgaoGestorId\": \"{{oagId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const n = Date.now() % 1000000;",
+                  "pm.collectionVariables.set(\"ucSiglaDescartavel\", \"PD\" + n);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"ucDescartavelId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Excluir UC sem vinculo (204)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/unidades-conservacao/{{ucDescartavelId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detalhe da UC excluida (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/unidades-conservacao/{{ucDescartavelId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Perfis",
+      "description": "Entra como o usuario de teste (perfil USUARIO), confere uma rota de ADMINISTRADOR e volta para o admin.",
+      "item": [
+        {
+          "name": "Login como usuario de teste",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{usuarioLogin}}\",\n  \"senha\": \"Usuario@2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"perfil USUARIO\", () => pm.expect(pm.response.json().perfis).to.include(\"USUARIO\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lista de usuarios com perfil USUARIO (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{gateway}}/api/usuarios"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login ADMINISTRADOR de novo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-XSRF-TOKEN",
+                "value": "{{xsrf}}"
+              }
+            ],
+            "url": "{{gateway}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{adminLogin}}\",\n  \"senha\": \"{{adminSenha}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 Encerrar",
       "description": "Sai da sessao.",
       "item": [
         {
@@ -670,7 +1499,31 @@
       "value": ""
     },
     {
-      "key": "ucId",
+      "key": "oagId",
+      "value": ""
+    },
+    {
+      "key": "ucSigla",
+      "value": ""
+    },
+    {
+      "key": "ucTesteId",
+      "value": ""
+    },
+    {
+      "key": "ucSiglaDescartavel",
+      "value": ""
+    },
+    {
+      "key": "ucDescartavelId",
+      "value": ""
+    },
+    {
+      "key": "usuarioLogin",
+      "value": ""
+    },
+    {
+      "key": "usuarioTesteId",
       "value": ""
     },
     {

@@ -68,6 +68,7 @@ services:
       AUDITORIA_CAMINHO: ${AUDITORIA_CAMINHO:-/internal/auditoria}
       VINCULO_PONTO: ${VINCULO_PONTO:-true}
       VINCULO_MANEJO: ${VINCULO_MANEJO:-true}
+      SCMAF_JWT_SECRET: ${SCMAF_JWT_SECRET}
     depends_on:
       db:
         condition: service_healthy
@@ -170,29 +171,51 @@ services:
       db: { condition: service_healthy }
       discovery-service: { condition: service_started }
     restart: unless-stopped
-
-  # orgao-gestor-service (8086), manejo-service (8087), ponto-service (8088) e
-  # solicitacao-service (8089): copie o bloco do fiscal-service quando existirem,
-  # crie o usuario/schema no docker/postgres/01-schemas.sh e ligue a ROTA_* no .env.
-
-  # Monolito: atende o que ainda nao foi extraido. Remova quando todas as ROTA_* forem true.
-  monolito:
+    
+  ponto-service:
     build:
-      context: ../../scmaf/TEDUND1BESNOTT1GR6_BACK
-    container_name: scmaf-monolito
-    expose: ["8080"]
+      context: ../ponto-service
+    container_name: scmaf-ponto
+    expose: ["8088"]
     networks: [interna, dados]
     environment:
-      SPRING_PROFILES_ACTIVE: dev
+      <<: *eureka
+      EUREKA_URL: http://discovery-service:8761/eureka
+      EUREKA_INSTANCE_HOSTNAME: ponto-service
+      SERVER_PORT: 8088
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME}
-      SPRING_DATASOURCE_USERNAME: ${DB_USER_MONOLITO}
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASS_MONOLITO}
-      SERVER_FORWARD_HEADERS_STRATEGY: framework
-      TZ: America/Bahia
+      SPRING_DATASOURCE_USERNAME: ${DB_USER_PONTO}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS_PONTO}
+      DB_SCHEMA: ${DB_SCHEMA_PONTO:-scmaf_ponto}
+      SCMAF_JWT_SECRET: ${SCMAF_JWT_SECRET}
     depends_on:
       db: { condition: service_healthy }
+      discovery-service: { condition: service_started }
     restart: unless-stopped
 
+  solicitacao-service:
+    build:
+      context: ../solicitacao-service
+    container_name: scmaf-solicitacao
+    expose: ["8089"]
+    networks: [interna, dados]
+    environment:
+      <<: *eureka
+      EUREKA_URL: http://discovery-service:8761/eureka
+      EUREKA_INSTANCE_HOSTNAME: solicitacao-service
+      SERVER_PORT: 8089
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER_SOLICITACAO}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS_SOLICITACAO}
+      DB_SCHEMA: ${DB_SCHEMA_SOLICITACAO:-scmaf_solicitacao}
+      SCMAF_JWT_SECRET: ${SCMAF_JWT_SECRET}
+    depends_on:
+      db: { condition: service_healthy }
+      discovery-service: { condition: service_started }
+    restart: unless-stopped
+
+  # orgao-gestor-service (8086), manejo-service (8087),
+  # crie o usuario/schema no docker/postgres/01-schemas.sh e ligue a ROTA_* no .env.
   db:
     image: postgres:16-alpine
     container_name: scmaf-db

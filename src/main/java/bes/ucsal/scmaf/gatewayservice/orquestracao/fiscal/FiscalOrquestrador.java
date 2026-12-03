@@ -166,7 +166,7 @@ public class FiscalOrquestrador {
                 u == null ? null : u.nome(),
                 u == null ? null : u.login(),
                 u == null ? null : u.telefone(),
-                f.unidadeConservacaoId(), f.usuarioId(), f.dataCadastro(), f.status());
+                f.unidadeConservacaoId(), f.usuarioId(), f.dataCadastro(), f.statusEfetivo());
     }
 
     private static Map<String, Object> mapa(FiscalResponse r) {
