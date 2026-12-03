@@ -214,8 +214,74 @@ services:
       discovery-service: { condition: service_started }
     restart: unless-stopped
 
-  # orgao-gestor-service (8086), manejo-service (8087),
-  # crie o usuario/schema no docker/postgres/01-schemas.sh e ligue a ROTA_* no .env.
+  orgao-gestor-service:
+    build:
+      context: ../orgao-gestor-service
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-21 AS build
+        WORKDIR /app
+        COPY pom.xml .
+        RUN mvn -B -q dependency:go-offline
+        COPY src ./src
+        RUN mvn -B -q clean package -DskipTests
+        FROM eclipse-temurin:21-jre-alpine
+        WORKDIR /app
+        COPY --from=build /app/target/*.jar app.jar
+        ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+    container_name: scmaf-orgao-gestor
+    expose: ["8086"]
+    networks: [interna, dados]
+    environment:
+      <<: *eureka
+      EUREKA_INSTANCE_HOSTNAME: orgao-gestor-service
+      SPRING_APPLICATION_NAME: orgao-gestor-service
+      SERVER_PORT: 8086
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME}?currentSchema=${DB_SCHEMA_ORGAO_GESTOR:-scmaf_orgao_gestor}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER_ORGAO_GESTOR}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS_ORGAO_GESTOR}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_PROPERTIES_HIBERNATE_DEFAULT_SCHEMA: ${DB_SCHEMA_ORGAO_GESTOR:-scmaf_orgao_gestor}
+      SPRING_FLYWAY_ENABLED: "false"
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
+    depends_on:
+      db: { condition: service_healthy }
+      discovery-service: { condition: service_started }
+    restart: unless-stopped
+
+  manejo-service:
+    build:
+      context: ../manejo-service
+      dockerfile_inline: |
+        FROM maven:3.9-eclipse-temurin-21 AS build
+        WORKDIR /app
+        COPY pom.xml .
+        RUN mvn -B -q dependency:go-offline
+        COPY src ./src
+        RUN mvn -B -q clean package -DskipTests
+        FROM eclipse-temurin:21-jre-alpine
+        WORKDIR /app
+        COPY --from=build /app/target/*.jar app.jar
+        ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+    container_name: scmaf-manejo
+    expose: ["8087"]
+    networks: [interna, dados]
+    environment:
+      <<: *eureka
+      EUREKA_INSTANCE_HOSTNAME: manejo-service
+      SPRING_APPLICATION_NAME: manejo-service
+      SERVER_PORT: 8087
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME}?currentSchema=${DB_SCHEMA_MANEJO:-scmaf_manejo}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER_MANEJO}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS_MANEJO}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_PROPERTIES_HIBERNATE_DEFAULT_SCHEMA: ${DB_SCHEMA_MANEJO:-scmaf_manejo}
+      SPRING_FLYWAY_ENABLED: "false"
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
+    depends_on:
+      db: { condition: service_healthy }
+      discovery-service: { condition: service_started }
+    restart: unless-stopped
+
   db:
     image: postgres:16-alpine
     container_name: scmaf-db

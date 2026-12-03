@@ -41,10 +41,13 @@ public class RelatorioController {
     }
 
     @GetMapping("/administrador/hierarquia")
-    public ResponseEntity<ErroResponse> hierarquia(HttpServletRequest requisicao) {
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ErroResponse.comCodigo(
-                HttpStatus.SERVICE_UNAVAILABLE.value(), "Servico indisponivel",
-                "O relatorio hierarquico depende dos servicos de orgao gestor e de manejo, ainda nao disponiveis.",
-                requisicao.getRequestURI(), "RELATORIO_HIERARQUIA_INDISPONIVEL"));
+    public ResponseEntity<?> hierarquia(HttpServletRequest requisicao) {
+        try {
+            return ResponseEntity.ok(relatorios.hierarquia());
+        } catch (RelatorioOrquestrador.ServicoIndisponivelException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ErroResponse.comCodigo(
+                    HttpStatus.SERVICE_UNAVAILABLE.value(), "Servico indisponivel", e.getMessage(),
+                    requisicao.getRequestURI(), "RELATORIO_HIERARQUIA_INDISPONIVEL"));
+        }
     }
 }

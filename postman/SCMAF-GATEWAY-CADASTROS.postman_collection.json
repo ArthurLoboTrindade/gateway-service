@@ -1,0 +1,633 @@
+{
+ "info": {
+  "name": "SCMAF - gateway-service - cadastros e hierarquia",
+  "description": "Orgao gestor, UC e manejo pela Gateway: regras que cruzam servicos (UC ativa, orgao ativo, vinculos na exclusao) e o relatorio hierarquico. Pre-requisitos: ROTA_UC, ROTA_ORGAO_GESTOR e ROTA_MANEJO = true; VINCULO_MANEJO = true. Rode a collection inteira no Runner.",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "variable": [
+  {
+   "key": "gateway",
+   "value": "http://localhost:8080"
+  },
+  {
+   "key": "adminLogin",
+   "value": "admin@scmaf.local"
+  },
+  {
+   "key": "adminSenha",
+   "value": "Scmaf@2026"
+  },
+  {
+   "key": "xsrf",
+   "value": ""
+  },
+  {
+   "key": "sufixo",
+   "value": ""
+  },
+  {
+   "key": "oagId",
+   "value": ""
+  },
+  {
+   "key": "ucId",
+   "value": ""
+  },
+  {
+   "key": "tipoId",
+   "value": ""
+  },
+  {
+   "key": "areaId",
+   "value": ""
+  }
+ ],
+ "item": [
+  {
+   "name": "00 Login",
+   "item": [
+    {
+     "name": "CSRF",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/auth/csrf"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+         "pm.collectionVariables.set(\"xsrf\", pm.cookies.get(\"XSRF-TOKEN\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Login ADMINISTRADOR",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/login",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"login\": \"{{adminLogin}}\",\n  \"senha\": \"{{adminSenha}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"perfil ADMINISTRADOR\", () => pm.expect(pm.response.json().perfis).to.include(\"ADMINISTRADOR\"));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "01 Cadastrar a hierarquia",
+   "item": [
+    {
+     "name": "Orgao gestor",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/orgaos-gestores",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"sigla\": \"{{sufixo}}OAG\",\n  \"nome\": \"Orgao Postman\",\n  \"contato\": {\n    \"email\": \"contato@teste.local\",\n    \"telefone\": \"7133330000\"\n  },\n  \"diretorGeral\": {\n    \"nome\": \"Responsavel Postman\",\n    \"cargo\": \"Diretor\",\n    \"email\": \"resp@teste.local\",\n    \"telefone\": \"71999990000\"\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.collectionVariables.set(\"sufixo\", \"P\" + (Date.now() % 100000));"
+        ]
+       }
+      },
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set(\"oagId\", pm.response.json().id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "UC no orgao (orgao ativo)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/unidades-conservacao",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"sigla\": \"{{sufixo}}UC\",\n  \"nome\": \"UC Postman\",\n  \"contato\": {\n    \"email\": \"contato@teste.local\",\n    \"telefone\": \"7133330000\"\n  },\n  \"gestor\": {\n    \"nome\": \"Responsavel Postman\",\n    \"cargo\": \"Diretor\",\n    \"email\": \"resp@teste.local\",\n    \"telefone\": \"71999990000\"\n  },\n  \"orgaoGestorId\": \"{{oagId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set(\"ucId\", pm.response.json().id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Tipo de manejo",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/tipos-manejo",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"nome\": \"Tipo {{sufixo}}\",\n  \"descricao\": \"Criado pela collection\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set(\"tipoId\", pm.response.json().id);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Area de manejo na UC (UC ativa)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/areas-manejo",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"sigla\": \"{{sufixo}}AM\",\n  \"descricao\": \"Area Postman\",\n  \"unidadeConservacaoId\": \"{{ucId}}\",\n  \"tiposManejoIds\": [\n    \"{{tipoId}}\"\n  ],\n  \"responsavelTecnico\": {\n    \"nome\": \"Responsavel Postman\",\n    \"cargo\": \"Diretor\",\n    \"email\": \"resp@teste.local\",\n    \"telefone\": \"71999990000\"\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+         "pm.collectionVariables.set(\"areaId\", pm.response.json().id);"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "02 Vinculos e relatorio",
+   "item": [
+    {
+     "name": "Excluir UC com area (409)",
+     "request": {
+      "method": "DELETE",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/unidades-conservacao/{{ucId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 409\", () => pm.response.to.have.status(409));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Excluir orgao com UC (409)",
+     "request": {
+      "method": "DELETE",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/orgaos-gestores/{{oagId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 409\", () => pm.response.to.have.status(409));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Relatorio hierarquico",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{gateway}}/api/relatorios/administrador/hierarquia"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+         "const sufixo = pm.collectionVariables.get(\"sufixo\");",
+         "const o = pm.response.json().orgaos.find(x => x.sigla === sufixo + \"OAG\");",
+         "pm.test(\"orgao no relatorio\", () => pm.expect(o).to.not.be.undefined);",
+         "const u = o && o.unidades.find(x => x.sigla === sufixo + \"UC\");",
+         "pm.test(\"UC dentro do orgao\", () => pm.expect(u).to.not.be.undefined);",
+         "const a = u && u.areas.find(x => x.sigla === sufixo + \"AM\");",
+         "pm.test(\"area dentro da UC, com o tipo pelo nome\", () => pm.expect(a.tiposManejo).to.include(\"Tipo \" + sufixo));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "03 Regras de inativo",
+   "item": [
+    {
+     "name": "Inativar UC",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/unidades-conservacao/{{ucId}}/inativar",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"motivo\": \"OUTRO\",\n  \"descricao\": \"teste\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Area em UC inativa (422)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/areas-manejo",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"sigla\": \"{{sufixo}}AX\",\n  \"descricao\": \"Nao deve entrar\",\n  \"unidadeConservacaoId\": \"{{ucId}}\",\n  \"tiposManejoIds\": [\n    \"{{tipoId}}\"\n  ],\n  \"responsavelTecnico\": {\n    \"nome\": \"Responsavel Postman\",\n    \"cargo\": \"Diretor\",\n    \"email\": \"resp@teste.local\",\n    \"telefone\": \"71999990000\"\n  }\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 422\", () => pm.response.to.have.status(422));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Inativar orgao",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/orgaos-gestores/{{oagId}}/inativar",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"motivo\": \"OUTRO\",\n  \"descricao\": \"teste\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "UC em orgao inativo (422)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/unidades-conservacao",
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"sigla\": \"{{sufixo}}UX\",\n  \"nome\": \"Nao deve entrar\",\n  \"contato\": {\n    \"email\": \"contato@teste.local\",\n    \"telefone\": \"7133330000\"\n  },\n  \"gestor\": {\n    \"nome\": \"Responsavel Postman\",\n    \"cargo\": \"Diretor\",\n    \"email\": \"resp@teste.local\",\n    \"telefone\": \"71999990000\"\n  },\n  \"orgaoGestorId\": \"{{oagId}}\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 422\", () => pm.response.to.have.status(422));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "04 Limpar",
+   "item": [
+    {
+     "name": "Excluir area",
+     "request": {
+      "method": "DELETE",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/areas-manejo/{{areaId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Excluir tipo",
+     "request": {
+      "method": "DELETE",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/tipos-manejo/{{tipoId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Excluir UC",
+     "request": {
+      "method": "DELETE",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/unidades-conservacao/{{ucId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Excluir orgao",
+     "request": {
+      "method": "DELETE",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/orgaos-gestores/{{oagId}}"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Logout",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "X-XSRF-TOKEN",
+        "value": "{{xsrf}}"
+       }
+      ],
+      "url": "{{gateway}}/api/auth/logout"
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

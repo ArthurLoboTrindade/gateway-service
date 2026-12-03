@@ -1,10 +1,6 @@
 package bes.ucsal.scmaf.gatewayservice.orquestracao.relatorio;
 
-import bes.ucsal.scmaf.gatewayservice.clientes.FiscalClient;
-import bes.ucsal.scmaf.gatewayservice.clientes.PontoClient;
-import bes.ucsal.scmaf.gatewayservice.clientes.SolicitacaoClient;
-import bes.ucsal.scmaf.gatewayservice.clientes.UnidadeConservacaoClient;
-import bes.ucsal.scmaf.gatewayservice.clientes.UsuarioClient;
+import bes.ucsal.scmaf.gatewayservice.clientes.*;
 import bes.ucsal.scmaf.gatewayservice.clientes.dto.ContratosServicos.FiscalServicoResponse;
 import bes.ucsal.scmaf.gatewayservice.clientes.dto.ContratosServicos.Pagina;
 import bes.ucsal.scmaf.gatewayservice.clientes.dto.ContratosServicos.UnidadeConservacaoResumo;
@@ -13,10 +9,12 @@ import bes.ucsal.scmaf.gatewayservice.config.IdentidadeUsuario;
 import bes.ucsal.scmaf.gatewayservice.core.exception.RegraNegocioException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -34,14 +32,92 @@ public class RelatorioOrquestrador {
     private final FiscalClient fiscais;
     private final UsuarioClient usuarios;
     private final UnidadeConservacaoClient ucs;
+    private final RecursoClient recursos;
+    private final String servicoOrgaoGestor;
+    private final String servicoUc;
+    private final String servicoManejo;
 
     public RelatorioOrquestrador(PontoClient pontos, SolicitacaoClient solicitacoes, FiscalClient fiscais,
-                                 UsuarioClient usuarios, UnidadeConservacaoClient ucs) {
+                                 UsuarioClient usuarios, UnidadeConservacaoClient ucs, RecursoClient recursos,
+                                 @Value("${scmaf.servicos.orgao-gestor}") String servicoOrgaoGestor,
+                                 @Value("${scmaf.servicos.unidade-conservacao}") String servicoUc,
+                                 @Value("${scmaf.servicos.manejo}") String servicoManejo) {
         this.pontos = pontos;
         this.solicitacoes = solicitacoes;
         this.fiscais = fiscais;
         this.usuarios = usuarios;
         this.ucs = ucs;
+        this.recursos = recursos;
+        this.servicoOrgaoGestor = servicoOrgaoGestor;
+        this.servicoUc = servicoUc;
+        this.servicoManejo = servicoManejo;
+    }
+
+    public Map<String, Object> hierarquia() {
+        List<Map<String, Object>> orgaos = todos(servicoOrgaoGestor, "/api/orgaos-gestores", "orgao gestor");
+        List<Map<String, Object>> unidades = todos(servicoUc, "/api/unidades-conservacao", "unidade de conservacao");
+        List<Map<String, Object>> areas = todos(servicoManejo, "/api/areas-manejo", "manejo");
+        Map<String, String> nomeDoTipo = todos(servicoManejo, "/api/tipos-manejo", "manejo").stream()
+                .collect(Collectors.toMap(t -> texto(t.get("id")), t -> texto(t.get("nome")), (a, b) -> a));
+
+        Map<String, List<Map<String, Object>>> areasPorUc = areas.stream()
+                .collect(Collectors.groupingBy(a -> texto(a.get("unidadeConservacaoId"))));
+        Map<String, List<Map<String, Object>>> ucsPorOrgao = unidades.stream()
+                .collect(Collectors.groupingBy(u -> texto(u.get("orgaoGestorId"))));
+
+        List<Map<String, Object>> lista = porSigla(orgaos).stream().map(oag -> {
+            Map<String, Object> o = cabecalho(oag, "nome");
+            o.put("unidades", porSigla(ucsPorOrgao.getOrDefault(texto(oag.get("id")), List.of())).stream().map(uc -> {
+                Map<String, Object> u = cabecalho(uc, "nome");
+                u.put("areas", porSigla(areasPorUc.getOrDefault(texto(uc.get("id")), List.of())).stream().map(area -> {
+                    Map<String, Object> a = cabecalho(area, "descricao");
+                    Object responsavel = area.get("responsavelTecnico");
+                    a.put("responsavelTecnico", responsavel instanceof Map<?, ?> r ? r.get("nome") : null);
+                    Object ids = area.get("tiposManejoIds");
+                    a.put("tiposManejo", ids instanceof Collection<?> c
+                            ? c.stream().map(id -> nomeDoTipo.get(texto(id))).filter(Objects::nonNull)
+                            .sorted(String.CASE_INSENSITIVE_ORDER).toList()
+                            : List.of());
+                    return a;
+                }).toList());
+                return u;
+            }).toList());
+            return o;
+        }).toList();
+        return relatorio("orgaos", lista);
+    }
+
+    /** O servico respondeu com erro: repassa. Nao respondeu: ServicoIndisponivelException (503). */
+    private List<Map<String, Object>> todos(String servico, String caminho, String nome) {
+        try {
+            return recursos.todos(servico, caminho);
+        } catch (RestClientResponseException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            log.warn("Relatorio hierarquico sem o servico de {}: {}", nome, e.getMessage());
+            throw new ServicoIndisponivelException(
+                    "O relatorio hierarquico depende do servico de " + nome + ", que nao respondeu.");
+        }
+    }
+
+    private static List<Map<String, Object>> porSigla(List<Map<String, Object>> itens) {
+        return itens.stream()
+                .sorted(Comparator.comparing((Map<String, Object> m) -> texto(m.get("sigla")), String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    private static Map<String, Object> cabecalho(Map<String, Object> origem, String segundoCampo) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("sigla", origem.get("sigla"));
+        m.put(segundoCampo, origem.get(segundoCampo));
+        m.put("status", origem.get("status"));
+        return m;
+    }
+
+    public static class ServicoIndisponivelException extends RuntimeException {
+        public ServicoIndisponivelException(String mensagem) {
+            super(mensagem);
+        }
     }
 
     public Map<String, Object> pontosDoColaborador() {

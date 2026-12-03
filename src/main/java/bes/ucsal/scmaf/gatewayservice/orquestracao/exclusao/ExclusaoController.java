@@ -75,6 +75,12 @@ public class ExclusaoController {
         return ResponseEntity.noContent().build();
     }
 
+    private boolean existeAreaNaUc(Long ucId) {
+        Map<String, Object> pagina = recursos.buscar(servicoManejo,
+                "/api/areas-manejo?unidadeConservacaoId=" + ucId + "&size=1");
+        return pagina != null && pagina.get("totalElementos") instanceof Number n && n.longValue() > 0;
+    }
+
     private static ResponseEntity<ErroResponse> conflito(HttpServletRequest requisicao) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ErroResponse.de(
                 HttpStatus.CONFLICT.value(), "Conflito", MENSAGEM_VINCULO, requisicao.getRequestURI()));

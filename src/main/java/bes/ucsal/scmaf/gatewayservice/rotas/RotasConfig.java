@@ -29,6 +29,7 @@ public class RotasConfig {
                        @Value("${scmaf.rotas.fiscal}") boolean fiscal,
                        @Value("${scmaf.rotas.unidade-conservacao}") boolean unidadeConservacao,
                        @Value("${scmaf.rotas.orgao-gestor}") boolean orgaoGestor,
+                       @Value("${scmaf.rotas.manejo}") boolean manejo,
                        @Value("${scmaf.rotas.ponto}") boolean ponto,
                        @Value("${scmaf.rotas.solicitacao}") boolean solicitacao) {
         this.auditoria = auditoria;
@@ -44,12 +45,16 @@ public class RotasConfig {
         if (orgaoGestor) {
             p = p.or(DELETE("/api/orgaos-gestores/{id}"));        // checagem de vinculo
         }
+        if (manejo) {
+            p = p.or(POST("/api/areas-manejo")).or(PUT("/api/areas-manejo/{id}"));
+        }
+        if (unidadeConservacao && orgaoGestor) {
+            p = p.or(POST("/api/unidades-conservacao")).or(PUT("/api/unidades-conservacao/{id}"));
+        }
         if (ponto) {
-            // todo /api/pontos passa pelo PontoOrquestradorController (sigla da UC, RN20, RN07, QA-13)
             p = p.or(path("/api/pontos/**"));
         }
         if (solicitacao) {
-            // o que depende do ponto-service: SolicitacaoOrquestradorController
             p = p.or(POST("/api/solicitacoes-uso")).or(PUT("/api/solicitacoes-uso/{id}"))
                     .or(PATCH("/api/solicitacoes-uso/{id}/aprovar"))
                     .or(PATCH("/api/solicitacoes-uso/{id}/confirmar-liberacao"))
@@ -104,7 +109,13 @@ public class RotasConfig {
     @Bean @Order(10)
     @ConditionalOnProperty(name = "scmaf.rotas.manejo", havingValue = "true")
     RouterFunction<ServerResponse> rotaManejo(@Value("${scmaf.servicos.manejo}") String servico) {
-        return rota("manejo", servico, "AreaManejo", "/api/areas-manejo/**", "/api/tipos-manejo/**");
+        return rota("areas-manejo", servico, "AreaManejo", "/api/areas-manejo/**");
+    }
+
+    @Bean @Order(10)
+    @ConditionalOnProperty(name = "scmaf.rotas.manejo", havingValue = "true")
+    RouterFunction<ServerResponse> rotaTiposManejo(@Value("${scmaf.servicos.manejo}") String servico) {
+        return rota("tipos-manejo", servico, "TipoManejo", "/api/tipos-manejo/**");
     }
 
     @Bean @Order(10)
